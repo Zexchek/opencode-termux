@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax check (bash -n)
+        run: |
+          for f in *.sh; do
+            echo "checking $f"
+            bash -n "$f"
+          done
+
+      - name: ShellCheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          # SC2148 отключён для one-shot.sh намеренно: у него нет shebang, потому что
+          # он рассчитан на вставку в интерактивный шелл или на `curl | bash`.
+          shellcheck -S warning -e SC2148 *.sh
+
+      - name: one-shot.sh must fit into a single Telegram message
+        run: |
+          bytes=$(wc -c < one-shot.sh)
+          echo "one-shot.sh = $bytes bytes (limit 4096)"
+          test "$bytes" -le 4096
+
+      - name: Readme sanity
+        run: |
+          test -s README.md
+          test -s README.ru.md
+          test -s LICENSE
+          grep -q 'opencode-termux/main/one-shot.sh' README.md
+          grep -q 'opencode-termux/main/one-shot.sh' README.ru.md
