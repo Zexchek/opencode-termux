@@ -9,7 +9,7 @@ import {
   type SessionInfo,
 } from "./api"
 
-const DEFAULT_DIR = "/data/data/com.termux/files/home"
+const DEFAULT_DIR = "/root/workspace"
 
 function relTime(ms?: number | null): string {
   if (!ms) return ""
@@ -24,7 +24,7 @@ function relTime(ms?: number | null): string {
 
 function shortDir(dir?: string | null): string {
   if (!dir) return ""
-  return dir.replace("/data/data/com.termux/files/home", "~").replace(/\/+$/, "")
+  return dir.replace(DEFAULT_DIR, "~").replace(/\/+$/, "")
 }
 
 function partText(p: Part): string {

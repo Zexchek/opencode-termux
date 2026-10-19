@@ -1,0 +1,151 @@
+name: android
+
+# Полная сборка автономного APK:
+#   guest (ubuntu-24.04-arm) -> Alpine + ядро + initramfs + диск
+#   apk   (ubuntu-latest)    -> QEMU в jniLibs + Gradle
+#
+# Тяжёлые образы не хранятся в git. Готовый APK кладётся в релиз
+# `pocket-latest`, откуда телефон забирает его через gh.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apk/**"
+      - "scripts/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  guest:
+    name: Alpine + opencode rootfs
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Зависимости сборки rootfs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cpio gzip xz-utils e2fsprogs python3
+
+      - name: Собрать гостевую ОС
+        run: |
+          sudo -E bash scripts/build-guest-os.sh
+          sudo chown -R "$(id -u):$(id -g)" build apk/app/src/main/assets
+
+      - name: Показать размеры
+        run: |
+          ls -lh apk/app/src/main/assets/
+          du -sh build/guest/rootfs build/guest/data.img
+
+      - name: Выгрузить гостевые образы
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-runtime
+          path: apk/app/src/main/assets/
+          if-no-files-found: error
+          compression-level: 0
+
+  apk:
+    name: QEMU + APK
+    needs: guest
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Забрать гостевые образы
+        uses: actions/download-artifact@v4
+        with:
+          name: guest-runtime
+          path: apk/app/src/main/assets/
+
+      - name: Утилиты для QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq binutils patchelf dpkg unzip cpio gzip xz-utils python3
+
+      - name: Подтянуть QEMU в jniLibs
+        run: bash scripts/fetch-qemu.sh
+
+      - name: Проверить артефакты
+        run: |
+          test -s apk/app/src/main/assets/vmlinuz-virt
+          test -s apk/app/src/main/assets/initramfs.cpio.gz
+          test -s apk/app/src/main/assets/data.img.gz
+          test -x apk/app/src/main/jniLibs/arm64-v8a/libvmm.so
+          echo "QEMU deps: $(find apk/app/src/main/jniLibs/arm64-v8a -name 'lib*.so' | wc -l)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-34 build-tools;34.0.0 platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Подготовить стабильный ключ подписи
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/opencode-pocket.jks"
+            echo "Ключ подписи подготовлен"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 не задан — APK будет подписан debug-ключом"
+          fi
+
+      - name: Собрать debug APK
+        working-directory: apk
+        env:
+          OPENCODE_KEYSTORE: ${{ runner.temp }}/opencode-pocket.jks
+          OPENCODE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OPENCODE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          OPENCODE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Проверить APK и переименовать
+        run: |
+          mkdir -p out
+          cp apk/app/build/outputs/apk/debug/app-debug.apk out/opencode-pocket.apk
+          size=$(stat -c '%s' out/opencode-pocket.apk)
+          echo "APK size: $size bytes"
+          test "$size" -gt 50000000 || {
+            echo "APK слишком маленький: похоже, runtime не попал в сборку" >&2
+            exit 1
+          }
+          unzip -l out/opencode-pocket.apk | grep -E 'assets/(initramfs\.cpio\.gz|vmlinuz-virt)|lib/arm64-v8a/libvmm\.so'
+          sha256sum out/opencode-pocket.apk > out/opencode-pocket.apk.sha256
+
+      - name: Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-pocket-apk
+          path: |
+            out/opencode-pocket.apk
+            out/opencode-pocket.apk.sha256
+          if-no-files-found: error
+
+      - name: Выложить в релиз pocket-latest
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view pocket-latest >/dev/null 2>&1 \
+            || gh release create pocket-latest \
+                 --title "OpenCode Pocket — автономный APK" \
+                 --notes "Micro-VM: QEMU + Alpine Linux + opencode serve. Termux не нужен." \
+                 --prerelease
+          gh release upload pocket-latest out/opencode-pocket.apk out/opencode-pocket.apk.sha256 --clobber
+          gh release view pocket-latest --json assets -q '.assets[].name' | sed 's/^/  в релизе: /'

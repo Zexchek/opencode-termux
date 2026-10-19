@@ -4,8 +4,25 @@
 
 # временные каталоги
 /tmp/
+/build/
 
 # клиент: зависимости и сборка не хранятся в репозитории
 pocket/node_modules/
 pocket/dist/
 pocket/.pocket.json
+
+# runtime Micro-VM собирается в CI (десятки/сотни мегабайт)
+apk/app/src/main/assets/vmlinuz-virt
+apk/app/src/main/assets/initramfs.cpio.gz
+apk/app/src/main/assets/data.img.gz
+apk/app/src/main/assets/version.txt
+apk/app/src/main/assets/qemu/
+apk/app/src/main/jniLibs/
+
+# Python-кэш от проверок скриптов
+__pycache__/
+
+# Gradle/Android-сборка APK
+apk/.gradle/
+apk/app/build/
+apk/build/

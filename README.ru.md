@@ -12,6 +12,43 @@
 
 > English version: [README.md](README.md)
 
+## Автономный APK: Micro-VM без Termux
+
+В репозитории есть второй, полностью независимый вариант — **OpenCode Pocket VM**.
+Внутри APK лежат QEMU, ядро Alpine Linux, initramfs с `opencode` и постоянный
+ext4-диск. Приложение само запускает Micro-VM и открывает официальный Web UI
+OpenCode на `http://127.0.0.1:4096`. Termux, root, proot и внешние runtime не нужны.
+
+* `arm64` Android 8+ (targetSdk 28, только sideload);
+* QEMU TCG, поэтому первый запуск занимает примерно 30–90 секунд;
+* workspace внутри VM — `/root/workspace`; он смонтирован из `filesDir/workspace`
+  приложения через virtio-9p;
+* логин/сессии OpenCode хранятся на постоянном ext4-диске внутри приложения;
+* OAuth-провайдеры с callback на localhost поддерживаются автоматическим
+  пробросом host→guest;
+* наружу ничего не открыто: порт доступен только на `127.0.0.1`.
+
+Скачать и открыть установщик:
+
+```bash
+gh release download pocket-latest -R Zexchek/opencode-termux \
+  -p opencode-pocket.apk -D /sdcard/Download --clobber
+# откройте /sdcard/Download/opencode-pocket.apk в файловом менеджере
+# или из adb shell / терминала:
+am start -a android.intent.action.VIEW \
+  -d file:///sdcard/Download/opencode-pocket.apk \
+  -t application/vnd.android.package-archive
+```
+
+> Если уже стояла демо-обёртка `0.1.0`, сначала удалите её: у APK теперь
+> стабильный ключ подписи CI, и старая debug-подпись не совпадёт. Сама VM
+> не меняется — заменяется только обёртка.
+
+Сборка полностью в GitHub Actions: `ubuntu-24.04-arm` собирает Alpine/initramfs,
+`ubuntu-latest` упаковывает QEMU в `jniLibs` и собирает APK. Скрипты:
+`scripts/build-guest-os.sh`, `scripts/fetch-qemu.sh`.
+
+
 ## Зачем этот репозиторий
 
 Официальный установщик на Termux не работает:

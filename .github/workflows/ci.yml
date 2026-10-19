@@ -14,10 +14,13 @@ jobs:
 
       - name: Syntax check (bash -n)
         run: |
-          for f in *.sh; do
+          for f in ./*.sh ./scripts/*.sh; do
             echo "checking $f"
             bash -n "$f"
           done
+
+      - name: Python syntax
+        run: python3 -m py_compile scripts/*.py
 
       - name: ShellCheck
         run: |
@@ -25,7 +28,7 @@ jobs:
           sudo apt-get install -y -qq shellcheck
           # SC2148 отключён для one-shot.sh намеренно: у него нет shebang, потому что
           # он рассчитан на вставку в интерактивный шелл или на `curl | bash`.
-          shellcheck -S warning -e SC2148 *.sh
+          shellcheck -S warning -e SC2148 ./*.sh ./scripts/*.sh
 
       - name: one-shot.sh must fit into a single Telegram message
         run: |

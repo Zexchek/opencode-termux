@@ -12,6 +12,42 @@ skip what is already installed, repair what is broken, and verify that OpenCode 
 
 > Русская версия: [README.ru.md](README.ru.md)
 
+## Autonomous APK: Micro-VM without Termux
+
+The repository also contains a second, fully independent option — **OpenCode Pocket VM**.
+The APK bundles QEMU, the Alpine Linux kernel, an initramfs with `opencode`, and a persistent
+ext4 disk. The app starts the Micro-VM itself and opens the official OpenCode Web UI at
+`http://127.0.0.1:4096`. No Termux, root, proot, or external runtime is required.
+
+* arm64 Android 8+ (targetSdk 28, sideload only);
+* QEMU TCG, so the first boot takes about 30–90 seconds;
+* workspace inside the VM is `/root/workspace`, mounted from the app's `filesDir/workspace`
+  through virtio-9p;
+* OpenCode login/session data lives on the persistent ext4 disk inside the app;
+* nothing is exposed externally: the port is reachable only on `127.0.0.1`;
+* OAuth providers that use a localhost callback are supported through an automatic
+  host→guest port bridge.
+
+Download the APK and open it with the Android package installer:
+
+```bash
+gh release download pocket-latest -R Zexchek/opencode-termux \
+  -p opencode-pocket.apk -D /sdcard/Download --clobber
+# then open /sdcard/Download/opencode-pocket.apk in a file manager
+# or, from adb shell / a terminal app:
+am start -a android.intent.action.VIEW \
+  -d file:///sdcard/Download/opencode-pocket.apk \
+  -t application/vnd.android.package-archive
+```
+
+> If an earlier demo wrapper (`0.1.0`) is already installed, uninstall it first:
+> the APK now has a stable CI signing key, so the old debug signature does not match.
+> The VM runtime is unchanged; only the wrapper is replaced.
+
+Builds run entirely in GitHub Actions: `ubuntu-24.04-arm` builds Alpine/initramfs,
+`ubuntu-latest` packages QEMU into `jniLibs` and assembles the APK. Scripts:
+`scripts/build-guest-os.sh`, `scripts/fetch-qemu.sh`.
+
 ## Why this repo exists
 
 The official installer does not work on Termux:
