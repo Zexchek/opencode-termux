@@ -1,0 +1,18 @@
+<!-- Иконка: терминальная стрелка + курсор, в палитре клиента. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:pathData="M38,40 L54,54 L38,68"
+        android:strokeColor="#9ECE6A"
+        android:strokeWidth="9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <path
+        android:pathData="M58,64 h14 v9 h-14 z"
+        android:fillColor="#7AA2F7" />
+</vector>
