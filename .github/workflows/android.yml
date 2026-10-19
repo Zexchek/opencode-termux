@@ -66,6 +66,18 @@ jobs:
           name: guest-runtime
           path: apk/app/src/main/assets/
 
+      - name: Защитить gzip-образы от AAPT
+        run: |
+          # AGP/AAPT специально распаковывает файлы *.gz и убирает суффикс.
+          # Переименовываем в .gzip: имя и gzip-содержимое доживают до APK,
+          # а приложение ищет .gzip / .gz / распакованный вариант.
+          cd apk/app/src/main/assets
+          test -s initramfs.cpio.gz
+          test -s data.img.gz
+          mv initramfs.cpio.gz initramfs.cpio.gzip
+          mv data.img.gz data.img.gzip
+          ls -lh
+
       - name: Утилиты для QEMU
         run: |
           sudo apt-get update -qq
@@ -77,8 +89,8 @@ jobs:
       - name: Проверить артефакты
         run: |
           test -s apk/app/src/main/assets/vmlinuz-virt
-          test -s apk/app/src/main/assets/initramfs.cpio.gz
-          test -s apk/app/src/main/assets/data.img.gz
+          test -s apk/app/src/main/assets/initramfs.cpio.gzip
+          test -s apk/app/src/main/assets/data.img.gzip
           test -x apk/app/src/main/jniLibs/arm64-v8a/libvmm.so
           echo "QEMU deps: $(find apk/app/src/main/jniLibs/arm64-v8a -name 'lib*.so' | wc -l)"
 
@@ -125,7 +137,17 @@ jobs:
             echo "APK слишком маленький: похоже, runtime не попал в сборку" >&2
             exit 1
           }
-          unzip -l out/opencode-pocket.apk | grep -E 'assets/(initramfs\.cpio\.gz|vmlinuz-virt)|lib/arm64-v8a/libvmm\.so'
+          unzip -l out/opencode-pocket.apk > out/ziplist.txt
+          grep -E 'assets/initramfs\.cpio\.gzip' out/ziplist.txt
+          grep -E 'assets/data\.img\.gzip' out/ziplist.txt
+          grep -E 'assets/vmlinuz-virt' out/ziplist.txt
+          grep -E 'lib/arm64-v8a/libvmm\.so' out/ziplist.txt
+          # AAPT не должен был распаковать .gzip: иначе образ попадёт в VM
+          # распакованным и займёт больше памяти при загрузке.
+          if grep -qE 'assets/initramfs\.cpio$|assets/data\.img$' out/ziplist.txt; then
+            echo "AAPT распаковал gzip-образы (см. out/ziplist.txt)" >&2
+            exit 1
+          fi
           sha256sum out/opencode-pocket.apk > out/opencode-pocket.apk.sha256
 
       - name: Artifact

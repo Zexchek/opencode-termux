@@ -67,7 +67,9 @@ android {
 
     androidResources {
         // initramfs и data.img уже сжаты; не сжимаем их в APK повторно.
+        // .gzip используется потому, что AGP распаковывает .gz и убирает суффикс.
         noCompress.add("gz")
+        noCompress.add("gzip")
     }
 
     compileOptions {

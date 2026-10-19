@@ -60,6 +60,13 @@ public class VmForegroundService extends Service {
     private static final String CHANNEL_ID = "opencode_vm";
     private static final int NOTIFICATION_ID = 4096;
     private static final String ASSET_VERSION = "version.txt";
+    // AGP/AAPT распаковывает assets с суффиксом .gz и убирает его из APK,
+    // поэтому в APK лежат .gzip (gzip как есть), а в dev-сборках возможен .gz
+    // или уже распакованный .cpio.
+    private static final String[] INITRAMFS_ASSETS = {
+            "initramfs.cpio.gzip", "initramfs.cpio.gz", "initramfs.cpio"};
+    private static final String[] DATA_IMAGE_ASSETS = {
+            "data.img.gzip", "data.img.gz", "data.img"};
     private static final int OAUTH_GUEST_PORT = 62000;
 
     /** Экземпляр нужен WebView, чтобы добавить проброс OAuth-callback на лету. */
@@ -216,7 +223,7 @@ public class VmForegroundService extends Service {
             log("распаковка ядра vmlinuz-virt…");
             copyAssetAtomic("vmlinuz-virt", kernel, "ядро");
             log("распаковка initramfs (Alpine + opencode)…");
-            copyAssetAtomic("initramfs.cpio.gz", initramfs, "initramfs");
+            copyFirstAsset(INITRAMFS_ASSETS, initramfs, "initramfs");
             copyAssetAtomic("qemu/efi-virtio.rom", new File(qemuDir, "efi-virtio.rom"), "QEMU ROM");
             writeFile(marker, version + "\n");
             log("образы обновлены: " + version);
@@ -226,7 +233,7 @@ public class VmForegroundService extends Service {
 
         if (!dataImage.isFile()) {
             log("создаю постоянный диск /root (256 МБ)…");
-            extractGzipAtomic("data.img.gz", dataImage, "диск");
+            extractFirstDataImage(DATA_IMAGE_ASSETS, dataImage, "диск");
         } else {
             log("постоянный диск найден (" + (dataImage.length() / 1024 / 1024) + " МБ)");
         }
@@ -587,6 +594,37 @@ public class VmForegroundService extends Service {
             tmp.delete();
         }
         log(label + " готов (" + (dest.length() / 1024 / 1024) + " МБ)");
+    }
+
+    /** Копирует первый найденный asset: в APK это .gzip, в dev-сборке .gz или готовый файл. */
+    private void copyFirstAsset(String[] candidates, File dest, String label) throws IOException {
+        copyAssetAtomic(firstAsset(candidates), dest, label);
+    }
+
+    /** data.img обязан быть ext4: .gz/.gzip распаковываем, готовый образ просто копируем. */
+    private void extractFirstDataImage(String[] candidates, File dest, String label) throws IOException {
+        String asset = firstAsset(candidates);
+        if (asset.endsWith(".gz") || asset.endsWith(".gzip")) {
+            extractGzipAtomic(asset, dest, label);
+        } else {
+            copyAssetAtomic(asset, dest, label);
+        }
+    }
+
+    private String firstAsset(String[] candidates) throws IOException {
+        for (String asset : candidates) {
+            try (InputStream in = getAssets().open(asset)) {
+                return asset;
+            } catch (IOException ignored) {
+                // имя не подошло, пробуем следующее
+            }
+        }
+        StringBuilder names = new StringBuilder();
+        for (String asset : candidates) {
+            if (names.length() > 0) names.append(" / ");
+            names.append(asset);
+        }
+        throw new IOException("в APK нет " + names);
     }
 
     private void extractGzipAtomic(String asset, File dest, String label) throws IOException {
