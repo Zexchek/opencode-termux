@@ -4,3 +4,8 @@
 
 # временные каталоги
 /tmp/
+
+# клиент: зависимости и сборка не хранятся в репозитории
+pocket/node_modules/
+pocket/dist/
+pocket/.pocket.json
