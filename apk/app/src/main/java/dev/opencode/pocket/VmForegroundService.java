@@ -338,7 +338,7 @@ public class VmForegroundService extends Service {
             p.getOutputStream().close();
         } catch (IOException ignored) {
         }
-        log("QEMU pid=" + pidOf(p));
+        log("QEMU запущен, жду загрузку Alpine…");
 
         Thread pump = new Thread(() -> pumpOutput(p), "opencode-vm-log");
         pump.setDaemon(true);
@@ -659,14 +659,6 @@ public class VmForegroundService extends Service {
         StringBuilder sb = new StringBuilder(24);
         for (int i = 0; i < 24; i++) sb.append(chars.charAt(rnd.nextInt(chars.length())));
         return sb.toString();
-    }
-
-    private static long pidOf(Process p) {
-        try {
-            return p.pid();
-        } catch (Throwable ignored) {
-            return -1;
-        }
     }
 
     private static String commandForLog(List<String> cmd) {
